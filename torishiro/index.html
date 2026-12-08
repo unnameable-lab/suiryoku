@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雨が山から海へ落ちる力の、2割を電気にしている ― 地図の澱</title>
+<meta name="description" content="全国の標高と雨量から、川が海へ落ちるまでに持っている理論上の力を計算し、資源エネルギー庁の包蔵水力・既開発と比べました。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1218;--card:#111c24;--ink:#e6edf0;--mute:#8fa1aa;--line:#22323c;--a:#5ab4ff;--b:#0fa58c;--c:#ff8a2f}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Zen Kaku Gothic New",sans-serif;line-height:1.8}
+header{padding:22px 24px 8px;max-width:1500px;margin:0 auto}
+.top{font-size:13px;color:var(--mute)}.top a{color:var(--mute)}
+h1{font-size:clamp(24px,3.4vw,36px);line-height:1.35;margin:10px 0 8px;word-break:keep-all}
+.sub{color:#c7d3d8;max-width:900px;margin:0}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:18px;padding:14px 24px 40px;max-width:1500px;margin:0 auto}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+#map{height:78vh;min-height:520px;border-radius:12px;border:1px solid var(--line);background:#070c10}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ctl button{font:inherit;font-size:13px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+aside h2{font-size:15px;margin:22px 0 6px;color:var(--ink)}
+aside p{margin:0 0 8px;font-size:14.5px}
+.note{font-size:12.5px;color:var(--mute)}
+.fun{display:grid;gap:6px;margin:8px 0}
+.fun div{position:relative;height:34px;border-radius:6px;background:#16242e;overflow:hidden}
+.fun i{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.fun span{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;height:100%;padding:0 10px;font-size:13px}
+.fun b{font-family:"IBM Plex Mono",monospace;font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:400;cursor:pointer}th:first-child,td:first-child{text-align:left}
+td.bar{width:90px}td.bar i{display:block;height:8px;border-radius:4px;background:var(--b)}
+.scroll{max-height:360px;overflow:auto}
+.leaflet-container{background:#070c10;font-family:inherit}
+.leaflet-tooltip{background:#111c24;color:#e6edf0;border:1px solid #22323c}
+.src{font-size:12px;color:var(--mute);margin-top:18px}
+.key{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:8px;margin-top:6px}
+.key .g{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,#14467a,#2896e6,#78dcff,#fffadc)}
+</style>
+</head>
+<body>
+<header>
+<div class="top"><a href="../">← 日本の水力発電所マップ</a>　<a href="https://unnameable-lab.github.io/chizu/">地図の澱</a></div>
+<h1>雨が山から海へ落ちる力の、<wbr>2割を電気にしている</h1>
+<p class="sub">日本に降った雨が川になって海まで落ちていくあいだ、ずっと持っている力を、全国の標高と雨量から計算しました。年に約4,100億kWh。そのうち資源エネルギー庁が「技術的・経済的に使える」と数えているのが33%、すでに発電所になっているのが22%でした。</p>
+</header>
+<div class="wrap">
+<div>
+<div class="ctl" id="ctl"><button data-v="river" aria-pressed="true">川の力</button><button data-v="taken">県ごとの「取った割合」</button><button data-v="left">県ごとの「残り」（未開発）</button><button id="pl" aria-pressed="false">既設の発電所を重ねる</button></div>
+<div id="map"></div>
+<div class="key" id="key"><span>弱い</span><span class="g"></span><span>強い（その区間で川が持つ力。明るいほど大きい）</span></div>
+</div>
+<aside>
+<h2>答え</h2>
+<p>川の理論上の力は年に<b>約4,106億kWh</b>（約47GW分）。発電所として取っているのは<b>894億kWh、22%</b>です。残りの多くは、流量の少ない沢や、勾配のゆるい平野の川に薄く散らばっています。エネ庁が今後開発できると見込む「未開発」は389億kWh、理論の<b>9%</b>です。</p>
+<div class="fun" id="fun"></div>
+<p>県ごとに見ると、<b>富山は61%</b>、福島は52%を取っています。黒部・庄川・神通と、急な川に大きなダムと長い水路を連ねてきた土地です。いっぽう香川・長崎・千葉・大阪はほぼ0%。もともと川の力が小さく、取れるほどまとまっていません。</p>
+<h2>都道府県</h2>
+<div class="scroll"><table id="tp"></table></div>
+<p class="note">理論＝このページの計算（年間の電力量に換算）。包蔵・既開発・未開発＝資源エネルギー庁「都道府県別包蔵水力」（2024年3月末）。取った割合＝既開発÷理論。</p>
+<h2>大きな水系</h2>
+<table id="ts"></table>
+<p class="note">エネ庁が公表している包蔵水力の上位15水系。信濃川と阿賀野川は、この計算の格子（約490m）では河口付近でつながってしまい分けられないため、合わせています。黒部川は理論より包蔵水力が大きく出ていて、この計算が雪の多い急な流域で流量を少なく見積もっていることを示しています。</p>
+<h2>計算のしかた</h2>
+<p class="note"><b>流れ</b>：国土地理院の標高タイルを約490mの格子にまとめ、くぼ地を埋めてから、各格子の水がいちばん急な隣へ流れるものとして、海までの道筋をつなぎました。<br>
+<b>流量</b>：国土数値情報の平年値メッシュ（1981〜2010年）の年降水量から、蒸発散を全国一律600mm/年として差し引いた分が川に出るとし、上流から足し合わせました。<br>
+<b>川の力</b>：集水面積1km²以上の格子を川とみなし、格子ごとに「水の重さ×流量×次の格子までの落差」（ρgQΔh）を出して、全部足しています。<br>
+<b>割り引いて見る点</b>：蒸発散を一律にしているので、雪の多い山では流量を少なめに、雨の少ない地域では多めに見積もります。ダムによる流域変更や、水路で別の川へ送る水は入っていません。格子が粗いので、細い谷の急な落差は均されます。環境省の資料では、第5次包蔵水力調査の理論値として、全体で年7,176億kWh、河川に絞って2,846億kWhが挙げられていて、この計算（4,106億kWh）はそのあいだです。</p>
+<p class="src">出典：標高：「地理院タイル（標高タイル）」（国土地理院）を加工して作成。雨量：「国土数値情報（平年値メッシュ）」（国土交通省）を加工して作成。包蔵水力：資源エネルギー庁「日本の水力エネルギー量」（都道府県別・水系別包蔵水力、2024年3月31日現在）。既設の発電所：このシリーズの水力発電所マップ（国土数値情報 発電施設、OpenStreetMap）。都道府県の輪郭：「地球地図日本」（国土地理院）を加工して作成。</p>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=v=>Math.round(v).toLocaleString();
+Promise.all(['../data/torishiro.json','../data/pref.json','../data/plants.json'].map(f=>fetch(f).then(r=>r.json()))).then(([D,PF,PL])=>{
+  const map=L.map('map',{zoomSnap:.5,attributionControl:false,preferCanvas:true}).fitBounds([[30.5,129],[45.5,146]]);
+  const b=D.bounds,riv=L.imageOverlay('../data/rivers.webp',[b.se,b.nw].map(([la,lo])=>[la,lo]),{opacity:1}).addTo(map);
+  const P={};D.pref.forEach(r=>P[r[0]]=r);
+  const col=(t,stops)=>{for(let i=1;i<stops.length;i++)if(t<=stops[i][0]){const[a,ca]=stops[i-1],[c,cb]=stops[i],f=(t-a)/(c-a);return `rgb(${ca.map((v,k)=>Math.round(v+(cb[k]-v)*f)).join(',')})`}return `rgb(${stops.at(-1)[1].join(',')})`};
+  let mode='river';
+  const pref=L.geoJSON(PF,{style:f=>({weight:.6,color:'#33454f',fillOpacity:0,fillColor:'#000'}),onEachFeature:(f,l)=>{const r=P[f.properties.n];if(!r)return;
+    l.bindTooltip(`<b>${esc(r[0])}</b><br>理論 ${fmt(r[1])} GWh/年<br>包蔵 ${fmt(r[2])}・既開発 ${fmt(r[3])}・未開発 ${fmt(r[5])}<br>取った割合 ${(r[3]/r[1]*100).toFixed(1)}%`,{sticky:true})}}).addTo(map);
+  function restyle(){pref.setStyle(f=>{const r=P[f.properties.n];if(!r||mode==='river')return{fillOpacity:0,weight:.6,color:'#33454f'};
+    const t=mode==='taken'?Math.min(r[3]/r[1]/0.6,1):Math.min(r[5]/r[1]/0.15,1);
+    const c=mode==='taken'?col(t,[[0,[24,40,48]],[.5,[15,140,120]],[1,[160,255,220]]]):col(t,[[0,[24,40,48]],[.5,[200,110,40]],[1,[255,200,120]]]);
+    return{fillOpacity:.85,fillColor:c,weight:.6,color:'#0b1218'}});
+    riv.setOpacity(mode==='river'?1:.25);
+    document.getElementById('key').innerHTML=mode==='river'?'<span>弱い</span><span class="g"></span><span>強い（その区間で川が持つ力。明るいほど大きい）</span>':mode==='taken'?'<span>0%</span><span class="g" style="background:linear-gradient(90deg,#182830,#0f8c78,#a0ffdc)"></span><span>60%以上　既開発÷理論</span>':'<span>0%</span><span class="g" style="background:linear-gradient(90deg,#182830,#c86e28,#ffc878)"></span><span>15%以上　未開発÷理論</span>';}
+  document.getElementById('ctl').onclick=e=>{const bt=e.target.closest('button[data-v]');if(!bt)return;mode=bt.dataset.v;document.querySelectorAll('#ctl button[data-v]').forEach(x=>x.setAttribute('aria-pressed',x===bt));restyle()};
+  const pl=L.layerGroup();PL.filter(p=>p[0]==='g').forEach(p=>L.circleMarker([p[4],p[5]],{radius:p[6]?Math.max(1.5,Math.sqrt(p[6]/1000)*.9):1.5,weight:.5,color:'#0b1218',fillColor:'#ff8a2f',fillOpacity:.75}).bindTooltip(`${esc(p[1])}<br>${p[6]?fmt(p[6])+' kW':'出力不明'}`).addTo(pl));
+  document.getElementById('pl').onclick=e=>{const on=e.target.getAttribute('aria-pressed')!=='true';e.target.setAttribute('aria-pressed',on);on?pl.addTo(map):pl.remove()};
+  // じょうご
+  const t=D.total,mx=t[0];
+  document.getElementById('fun').innerHTML=[['川の理論上の力',t[0],'#2896e6'],['包蔵水力（使えると数えた分）',t[1],'#3fb6e6'],['既開発（もう取っている）',t[2],'#0fa58c'],['未開発（これから見込む）',t[4],'#ff8a2f']].map(([n,v,c])=>`<div><i style="width:${v/mx*100}%;background:${c};opacity:.55"></i><span>${n}<b>${fmt(v/100)}億kWh・${Math.round(v/mx*100)}%</b></span></div>`).join('');
+  // 表
+  let key=6,asc=false;
+  function tp(){const rows=D.pref.map(r=>[...r,r[3]/r[1]]).sort((a,b)=>(asc?1:-1)*((a[key]>b[key])-(a[key]<b[key])));
+    document.getElementById('tp').innerHTML='<tr><th data-k="0">都道府県</th><th data-k="1">理論</th><th data-k="2">包蔵</th><th data-k="3">既開発</th><th data-k="6">取った割合</th><th></th></tr>'+rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${fmt(r[1])}</td><td>${fmt(r[2])}</td><td>${fmt(r[3])}</td><td>${(r[6]*100).toFixed(1)}%</td><td class="bar"><i style="width:${Math.min(r[6]/0.65,1)*100}%"></i></td></tr>`).join('');}
+  document.getElementById('tp').onclick=e=>{const th=e.target.closest('th[data-k]');if(!th)return;const k=+th.dataset.k;asc=k===key?!asc:k===0;key=k;tp()};tp();
+  document.getElementById('ts').innerHTML='<tr><th>水系</th><th>理論</th><th>包蔵</th><th>既開発</th><th>取った割合</th></tr>'+D.suikei.map(r=>`<tr><td>${esc(r[0])}</td><td>${fmt(r[1])}</td><td>${fmt(r[2])}</td><td>${fmt(r[3])}</td><td>${(r[3]/r[1]*100).toFixed(0)}%</td></tr>`).join('');
+});
+</script>
+</body></html>
