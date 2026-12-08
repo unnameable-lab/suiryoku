@@ -145,6 +145,13 @@ const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='d
 const LAND=()=>isDark()?{f:'#2a3b4c',e:'#46607a'}:{f:'#efe9dc',e:'#b9ad95'};
 const JP=[[30.5,129],[45.6,146]];
 const map=L.map('map',{zoomSnap:.5,preferCanvas:true,attributionControl:false}).fitBounds(JP);
+L.control.attribution({prefix:false}).addTo(map);
+// 拡大したときだけ、国土地理院の淡色地図（地理院タイル）を下に敷き、粗い都道府県の輪郭は消す
+const GSI=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{minZoom:5,maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル（淡色地図）</a>'});
+const TILE_Z=7.5;
+function tileSwap(){const on=map.getZoom()>=TILE_Z,lay=landL;if(on&&!map.hasLayer(GSI))GSI.addTo(map);if(!on&&map.hasLayer(GSI))map.removeLayer(GSI);lay&&lay.setStyle({opacity:on?0:1,fillOpacity:on?0:1});}
+map.on('zoomend',tileSwap);
+
 map.createPane('area');map.getPane('area').style.zIndex=350;
 const zf=()=>Math.pow(1.5,Math.max(0,map.getZoom()-5));
 const rad=(kw,s=1)=>(kw==null?1.8:Math.max(1.8,Math.min(13,Math.sqrt(kw)/45)))*zf()*s;
@@ -242,7 +249,7 @@ function stats(){
   $('stats').innerHTML=[[fmt(DS.E.length),'既設の発電所'],[fmt(DS.F.length),'FIT認定の水力'],[fmt(DS.D.length),'ダム'],[fmt(DS.M.length),'未利用落差の地点'],[fmt(DS.R.length),'中小水力の候補区間'],[fmt(DS.V.reduce((s,r)=>s+r[4],0)),'未開発の水力 GWh/年']].map(([b,s])=>`<div><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 }
 const get=f=>fetch(f).then(r=>{if(!r.ok)throw f+' '+r.status;return r.json()});
-get('data/pref.json').then(pref=>{prefG=pref;landL=L.geoJSON(pref,{interactive:false,pane:'tilePane',style:()=>({color:LAND().e,weight:.8,fillColor:LAND().f,fillOpacity:1})}).addTo(map)}).catch(()=>{});
+get('data/pref.json').then(pref=>{prefG=pref;landL=L.geoJSON(pref,{interactive:false,pane:'tilePane',style:()=>({color:LAND().e,weight:.8,fillColor:LAND().f,fillOpacity:1})}).addTo(map);tileSwap()}).catch(()=>{});
 const relLand=()=>landL&&landL.setStyle({color:LAND().e,fillColor:LAND().f});
 new MutationObserver(relLand).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',relLand);
