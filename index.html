@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日本の水力発電所マップ ― 地図の澱</title>
+<meta name="description" content="日本の既設水力発電所・FIT認定の水力・ダムを、自然公園の区域、送電線・変電所、都道府県別の未開発水力と重ねた地図。水圧鉄管の延長や系統までの距離を一覧で並べ替えできます。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 技術者の手元資料。静かで正確。
+   IDEA: 河川台帳の索引図に、法規制・系統・年齢の重ね図を足したもの。
+   PICTURE: 日本全図。点の大きさ＝出力、色＝種別か経過年数。
+   COLOUR/TYPE: 藍の海と和紙色の陸。Zen Kaku Gothic New + Noto Sans JP。
+   LAYOUT: 見出しと集計 → 地図（右上にレイヤー） → 絞り込み → タブ付き一覧 → 出典。 */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5ef,#0d1b2a);--ink:light-dark(#14212e,#e8eef4);--sub:light-dark(#5a6673,#9fb0c0);--sea:light-dark(#12324f,#081420);--line:light-dark(#dcd6c8,#24384b);--card:light-dark(#fff,#13263a);--hl:light-dark(#eef7fc,#1a3350)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,.num{font-family:"Zen Kaku Gothic New","Noto Sans JP",sans-serif}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 36px;align-items:end;justify-content:space-between;padding-bottom:12px}
+h1{font-size:clamp(26px,3.6vw,42px);line-height:1.1;margin:0;text-wrap:balance}
+.back{margin:0 0 10px;font-size:14px}.back a{color:var(--sub)}
+.lead{color:var(--sub);margin:6px 0 0;max-width:66ch;font-size:15px}
+.stats{display:flex;gap:22px;flex-wrap:wrap}
+.stats div{display:flex;flex-direction:column}.stats b{font-size:clamp(22px,2.6vw,30px);line-height:1.1}.stats span{font-size:13px;color:var(--sub)}
+</style>
+<section class="band top">
+  <div>
+    <p class="back"><a href="https://unnameable-lab.github.io/chizu/">← 地図の澱</a></p>
+    <h1>日本の水力発電所マップ</h1>
+    <p class="lead">既設の水力発電所とFIT認定の水力、ダムを、自然公園・送電線・都道府県ごとの未開発の水力と重ねました。円の大きさは出力。点を押すと諸元、一覧は見出しで並べ替えできます。</p>
+  </div>
+  <div class="stats" id="stats"><div><b class="num">…</b><span>読み込み中</span></div></div>
+</section>
+
+<style>
+.wrap{position:relative}
+#map{height:min(78vh,780px);min-height:440px;background:var(--sea);border-block:1px solid var(--line)}
+.leaflet-container{font:14px/1.5 "Noto Sans JP",sans-serif;background:var(--sea)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
+.leaflet-popup-content{margin:12px 14px;max-width:300px}
+.pp h3{margin:0 0 2px;font:700 17px "Zen Kaku Gothic New",sans-serif}.pp .tag{font-size:12px;color:var(--sub);margin-bottom:4px}
+.pp dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0;font-size:13px}.pp dt{color:var(--sub);white-space:nowrap}.pp dd{margin:0}
+.panel{position:absolute;z-index:500;right:10px;top:10px;background:var(--card);border-radius:10px;box-shadow:0 2px 10px #0005;font-size:13px;max-height:calc(100% - 20px);overflow:auto;width:220px}
+.panel summary{cursor:pointer;padding:10px 12px;font-weight:500;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between}
+.panel summary::after{content:"▾";color:var(--sub)}.panel details:not([open]) summary::after{content:"▸"}
+.panel .body{padding:0 12px 12px;display:grid;gap:3px}
+.panel h4{margin:8px 0 2px;font-size:12px;color:var(--sub);font-weight:500}
+.panel label{display:flex;align-items:center;gap:7px;cursor:pointer;min-height:28px;color:var(--ink);font-size:13px}
+.panel input{width:18px;height:18px;margin:0;flex:none}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none}
+.sq{display:inline-block;width:12px;height:9px;flex:none}
+.agek{display:none;gap:2px;flex-wrap:wrap;margin-top:2px}.agek.on{display:flex}
+.agek span{font-size:11px;padding:1px 5px;border-radius:3px;color:#fff}
+</style>
+<div class="wrap">
+  <div id="map" role="application" aria-label="水力発電所の地図"></div>
+  <div class="panel"><details id="pnl" open><summary>表示する情報</summary><div class="body">
+    <h4>地点</h4>
+    <label><input type="checkbox" id="lyG" checked><span class="sw" style="background:#3fb6e6"></span>既設 一般水力</label>
+    <label><input type="checkbox" id="lyP" checked><span class="sw" style="background:#ff6a3d"></span>既設 揚水</label>
+    <label><input type="checkbox" id="lyF"><span class="sw" style="background:#9b6bd6"></span>FIT認定の水力</label>
+    <label><input type="checkbox" id="lyD"><span class="sw" style="background:#8a7a5a;border-radius:2px"></span>ダム</label>
+    <h4>区域・系統</h4>
+    <label><input type="checkbox" id="lyK"><span class="sq" style="background:#7fbf6a"></span>自然公園（濃いほど特別）</label>
+    <label><input type="checkbox" id="lyV"><span class="sq" style="background:linear-gradient(90deg,#e8f1d6,#2e7d4f)"></span>都道府県の未開発水力</label>
+    <div class="agek" id="vkey"></div>
+    <label><input type="checkbox" id="lyS"><span class="sq" style="background:#e0a100;height:3px"></span>送電線66kV以上・変電所</label>
+  </div></details></div>
+</div>
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}
+.ctl label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub)}
+input[type=search],select{font:16px "Noto Sans JP",sans-serif;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
+:focus-visible{outline:2px solid #3fb6e6;outline-offset:1px}
+button{font:500 15px "Noto Sans JP",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs{display:flex;gap:8px;margin:20px 0 0;overflow-x:auto;padding-bottom:2px}
+.tabs button{flex:none}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:10px 0 8px;color:var(--sub);font-size:14px}
+.scroll{overflow:auto;max-height:600px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--card)}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);font-weight:500;color:var(--sub);cursor:pointer;z-index:1}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--hl)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.warn{color:light-dark(#b23c17,#ff9a74)}
+.more{margin-top:10px}
+.note{font-size:13px;color:var(--sub);margin-top:18px;max-width:92ch}
+.note a{color:inherit}.note p{margin:6px 0}
+</style>
+<section class="band">
+  <div class="ctl">
+    <label>名称・事業者・河川・住所<input id="q" type="search" placeholder="例：三菱マテリアル、黒部、秋田県"></label>
+    <label>都道府県<select id="pf"><option value="">全国</option></select></label>
+    <label>出力<select id="size"><option value="">すべて</option><option value="0">1,000 kW 未満</option><option value="1">1,000〜10,000 kW</option><option value="2">10,000〜100,000 kW</option><option value="3">100,000 kW 以上</option><option value="9">出力不明</option></select></label>
+    <label>条件<select id="cond"><option value="">なし</option><option value="pen">鉄管延長あり（既設）</option><option value="nopark">自然公園の外（既設）</option><option value="grid5">変電所5km以内</option><option value="nopow">発電なしのダム</option></select></label>
+    <button id="reset" type="button">条件を戻す</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="E" aria-selected="true" type="button">既設の発電所</button>
+    <button role="tab" data-t="F" aria-selected="false" type="button">FIT認定の水力</button>
+    <button role="tab" data-t="D" aria-selected="false" type="button">ダム</button>
+    <button role="tab" data-t="V" aria-selected="false" type="button">都道府県の未開発水力</button>
+  </div>
+  <div class="meta"><span id="count"></span><span>見出しで並べ替え・行を押すと地図へ</span></div>
+  <div class="scroll"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <button class="more" id="more" type="button" hidden>さらに表示</button>
+  <div class="note">
+    <p><b>既設：</b>国土数値情報「発電施設データ」2013年度の744地点に、OpenStreetMap（2026年12月7日の抽出）にだけある発電所を足しています。OSM由来は名称・出力が空のものがあります。三菱マテリアルの5地点は秋田県「水力発電導入状況」（2025年11月）と同社の発表で補いました（小又川新発電所は位置を仮置き）。「記載年月」は原典の値で、運開と改修の年月が混在します。</p>
+    <p><b>水圧鉄管：</b>OSMで usage=penstock または waterway=pressurised として描かれた線の延長。描かれていない発電所は空欄で、鉄管がないという意味ではありません。</p>
+    <p><b>FIT認定：</b>資源エネルギー庁「事業計画認定情報」2026年10月31日時点の水力1,513件。位置は設備所在地を国土地理院の住所検索で求めたもので、番地〜字の精度です。個人の事業者名は「個人」と表示しています。</p>
+    <p><b>都道府県の未開発水力：</b>資源エネルギー庁「都道府県別包蔵水力」2024年3月31日現在（年間電力量、GWh）。地点ごとの位置は公表されていないため、都道府県の塗り分けにしています。</p>
+    <p><b>自然公園：</b>国土数値情報「自然公園地域」2015年度（区域・特別地域・特別保護地区）と2010年度（国立・国定・県立の別）。第1〜3種の区分はこのデータにありません。図形は表示用に簡略化し、判定は元の図形で行っています。</p>
+    <p><b>系統：</b>OpenStreetMapの送電線・変電所。距離は直線で、配電線（6.6kV）はほぼ描かれていません。<b>ダム：</b>国土数値情報「ダムデータ」2014年度。<b>土砂災害警戒区域：</b>国土数値情報2025年度、青森・岩手・秋田の地点だけ判定。</p>
+    <p><b>利用条件：</b>国土数値情報の「発電施設データ」と「ダムデータ」は非商用に限り利用できます。OpenStreetMap由来のデータは ODbL（© OpenStreetMap contributors）。都道府県の輪郭は「地球地図日本」（国土地理院）を加工して作成。出典の詳細とコードは <a href="https://github.com/unnameable-lab/suiryoku">GitHub</a> にあります。</p>
+    <p>Unnameable Lab</p>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=0)=>n==null||n===''||isNaN(n)?'—':Number(n).toLocaleString('ja-JP',{maximumFractionDigits:d});
+const $=id=>document.getElementById(id);
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const LAND=()=>isDark()?{f:'#2a3b4c',e:'#46607a'}:{f:'#efe9dc',e:'#b9ad95'};
+const JP=[[30.5,129],[45.6,146]];
+const map=L.map('map',{zoomSnap:.5,preferCanvas:true,attributionControl:false}).fitBounds(JP);
+map.createPane('area');map.getPane('area').style.zIndex=350;
+const zf=()=>Math.pow(1.5,Math.max(0,map.getZoom()-5));
+const rad=(kw,s=1)=>(kw==null?1.8:Math.max(1.8,Math.min(13,Math.sqrt(kw)/45)))*zf()*s;
+const bucket=kw=>kw==null?9:kw<1000?0:kw<1e4?1:kw<1e5?2:3;
+const SRC={K:'国土数値情報2013',O:'OpenStreetMap',M:'県資料・社発表'};
+// E: 0k 1name 2op 3addr 4la 5lo 6kw 7river 8src 9penA 10penB 11nW 12dia 13he 14turb 15note 16osm 17park 18dSub 19subN 20subKV 21dLine 22lineKV 23d66 24pref 25yr 26sabo
+// F: 0id 1op 2kw 3addr 4cert 5opStart 6end 7plan 8kind 9la 10lo 11geo 12dSub 13subN 14subKV 15dLine 16lineKV 17d66 18sabo
+// D: 0name 1sys 2riv 3type 4purpose 5H 6crest 7vol 8owner 9year 10addr 11la 12lo 13hasPow 14nearM 15nearName 16dSub 17subN 18subKV 19dLine 20lineKV 21d66
+// V: 0pref 1total 2dev 3const 4undev
+const DS={E:[],F:[],D:[],V:[]},MK={E:[],F:[],D:[]};
+const LL={g:L.layerGroup().addTo(map),p:L.layerGroup().addTo(map),F:L.layerGroup(),D:L.layerGroup()};
+let tab='E',shown=300,sort={E:[6,-1],F:[2,-1],D:[5,-1],V:[4,-1]},landL=null,parkL=null,gridL=null,potL=null,prefG=null;
+const POS={E:[4,5],F:[9,10],D:[11,12]};
+const short=p=>p?p.replace(/(都|府|県)$/,'').replace(/^北海道$/,'北海道'):'';
+const pfOf=(t,r)=>t==='E'?r[24]:t==='F'?(r[3].match(/^(.+?[都道府県])/)||[])[1]:t==='D'?(r[10].match(/^(.+?[都道府県])/)||[])[1]:(r[0]==='北海道'?'北海道':r[0]+(r[0]==='東京'?'都':/^(京都|大阪)$/.test(r[0])?'府':'県'));
+function dl(rows){return `<dl>${rows.filter(r=>r[1]!==''&&r[1]!=null&&r[1]!=='—').map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>`}
+const gridTxt=(d,n,kv,dl_,lkv,d66)=>`変電所 ${fmt(d,1)} km（${n}${kv?' '+kv+'kV':''}）／送電線 ${fmt(dl_,1)} km${lkv?'（'+lkv+'kV）':''}／66kV以上 ${fmt(d66,1)} km`;
+const pop={
+ E:p=>`<div class="pp"><h3>${esc(p[1])}</h3><div class="tag">${p[0]==='p'?'揚水':'一般水力'}・${esc(SRC[p[8]])}</div>${dl([['事業者',p[2]],['最大出力',p[6]!=null?fmt(p[6])+' kW':'不明'],['有効落差',p[13]!=null?p[13]+' m':''],['水車',p[14]],['河川',p[7]],['所在地',p[3]],['記載年月',p[25]],['水圧鉄管',(p[9]||p[10])?`地上 ${fmt(p[9]||0)} m／地中 ${fmt(p[10]||0)} m（${p[11]}条）`:''],['自然公園',p[17]],['土砂災害',p[26]],['系統',p[18]!=null?gridTxt(p[18],p[19],p[20],p[21],p[22],p[23]):''],['メモ',p[15]],['OSM',p[16]]])}</div>`,
+ F:f=>`<div class="pp"><h3>${esc(f[1])}</h3><div class="tag">FIT認定の水力・${esc(f[8])}</div>${dl([['出力',fmt(f[2],1)+' kW'],['所在地',f[3]],['認定日',f[4]],['運転開始報告',f[5]],['運転開始予定',f[7]],['調達期間終了',f[6]],['設備ID',f[0]],['土砂災害',f[18]],['系統',gridTxt(f[12],f[13],f[14],f[15],f[16],f[17])]])}</div>`,
+ D:d=>`<div class="pp"><h3>${esc(d[0])}ダム</h3><div class="tag">${d[13]?'発電あり':'発電目的なし'}</div>${dl([['水系・河川',d[1]+' ／ '+d[2]],['形式',d[3]],['目的',d[4]],['堤高',d[5]!=null?d[5]+' m':''],['堤頂長',d[6]!=null?d[6]+' m':''],['総貯水量',d[7]!=null?fmt(d[7])+' 千m³':''],['事業者',d[8]],['竣工',d[9]],['所在地',d[10]],['最寄りの既設発電所',d[14]!=null?d[15]+'（'+fmt(d[14]/1000,1)+' km）':''],['系統',gridTxt(d[16],d[17],d[18],d[19],d[20],d[21])]])}</div>`};
+const KWI={E:6,F:2,D:null,V:null};
+function pass(t,r){
+  const q=$('q').value.trim(),pf=$('pf').value,s=$('size').value,c=$('cond').value;
+  if(pf&&pfOf(t,r)!==pf)return false;
+  if(t==='V')return true;
+  if(s!==''&&KWI[t]!=null&&bucket(r[KWI[t]])!=+s)return false;
+  if(q){const f=t==='E'?[r[1],r[2],r[3],r[7]]:t==='F'?[r[1],r[3]]:[r[0],r[2],r[8],r[10],r[4]];if(!f.some(v=>v&&String(v).includes(q)))return false}
+  if(c==='pen'&&t==='E'&&!(r[9]||r[10]))return false;
+  if(c==='nopark'&&t==='E'&&r[17]&&r[17]!=='なし')return false;
+  if(c==='grid5'){const d=t==='E'?r[18]:t==='F'?r[12]:r[16];if(d==null||d>5)return false}
+  if(c==='nopow'&&t==='D'&&r[13])return false;
+  return true;
+}
+const colorE=p=>p[0]==='p'?'#ff6a3d':'#3fb6e6';
+function mk(t,r){
+  const [a,b]=POS[t],ll=[r[a],r[b]];
+  if(t==='E')return L.circleMarker(ll,{radius:rad(r[6]),color:'#0b2236',weight:.5,fillColor:colorE(r),fillOpacity:.85});
+  if(t==='F')return L.circleMarker(ll,{radius:rad(r[2],1.1),color:'#4b2a7a',weight:.6,fillColor:'#9b6bd6',fillOpacity:.85});
+  return L.circleMarker(ll,{radius:Math.max(2,Math.min(9,(r[5]||10)/14))*zf(),color:r[13]?'#4a3c22':'#8a7a5a',weight:r[13]?1.6:.8,fillColor:r[13]?'#c9b27c':'#8a7a5a',fillOpacity:.75});
+}
+const on=()=>({g:$('lyG').checked,p:$('lyP').checked,F:$('lyF').checked,D:$('lyD').checked});
+function drawMap(){
+  const o=on();
+  for(const t of ['E','F','D'])for(const [m,r] of MK[t]){const lay=t==='E'?LL[r[0]]:LL[t],vis=(t==='E'?o[r[0]]:o[t])&&pass(t,r);vis?lay.hasLayer(m)||lay.addLayer(m):lay.removeLayer(m)}
+  for(const k of ['F','D'])o[k]?map.hasLayer(LL[k])||LL[k].addTo(map):map.removeLayer(LL[k]);
+}
+const H={
+ E:[['発電所',1],['出力 kW',6,1],['鉄管 地上 m',9,1],['鉄管 地中 m',10,1],['条数',11,1],['自然公園',17],['変電所 km',18,1,1],['66kV線 km',23,1,1],['土砂災害',26],['事業者',2],['河川',7],['都道府県',24],['記載年月',25],['出典',8]],
+ F:[['事業者',1],['出力 kW',2,1,1],['区分',8],['認定日',4],['運転開始報告',5],['調達期間終了',6],['変電所 km',12,1,1],['66kV線 km',17,1,1],['土砂災害',18],['所在地',3]],
+ D:[['ダム',0],['目的',4],['発電',13],['堤高 m',5,1,1],['総貯水量 千m³',7,1],['事業者',8],['竣工',9,1,-1],['最寄り発電所 km',14,1,1],['変電所 km',16,1,1],['66kV線 km',21,1,1],['河川',2],['所在地',10]],
+ V:[['都道府県',0],['未開発 GWh',4,1],['未開発の割合 %',-2,1,1],['包蔵水力 GWh',1,1],['既開発 GWh',2,1],['工事中 GWh',3,1]]};
+const val=(t,r,k)=>k===-2?(r[1]?r[4]/r[1]*100:null):(t==='D'&&k===14?(r[14]!=null?r[14]/1000:null):(t==='D'&&k===9?(+r[9]||null):r[k]));
+function cell(t,r,h){const v=val(t,r,h[1]);
+  if(t==='D'&&h[1]===13)return `<td>${v?'あり':'—'}</td>`;
+  if(t==='E'&&h[1]===8)return `<td>${esc(SRC[v])}</td>`;
+  if(h[2]&&h[3]===-1)return `<td class="r">${v==null||v===''?'—':esc(v)}</td>`;
+  if(h[2])return `<td class="r">${fmt(v,h[3]||0)}</td>`;
+  const w=(h[0]==='自然公園'&&v&&String(v).includes('特別'))||(h[0]==='土砂災害'&&v&&v!=='なし'&&!String(v).startsWith('区域まで'));
+  return `<td${w?' class="warn"':''}>${esc(v)}</td>`}
+function drawTable(){
+  const arr=DS[tab].filter(r=>pass(tab,r)),[k,d]=sort[tab];
+  arr.sort((a,b)=>{const x=val(tab,a,k),y=val(tab,b,k);if((x==null||x==='')&&(y==null||y===''))return 0;if(x==null||x==='')return 1;if(y==null||y==='')return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ja'))*d});
+  $('th').innerHTML='<tr>'+H[tab].map(h=>`<th data-k="${h[1]}"${h[2]?' class="r"':''}>${esc(h[0])}${h[1]===k?(d>0?' ↑':' ↓'):''}</th>`).join('')+'</tr>';
+  const dotc=r=>tab==='E'?colorE(r):tab==='F'?'#9b6bd6':tab==='D'?'#8a7a5a':potCol(r[4]);
+  $('tb').innerHTML=arr.slice(0,shown).map(r=>`<tr data-i="${DS[tab].indexOf(r)}">`+H[tab].map((h,j)=>j===0?`<td><span class="dot" style="background:${dotc(r)}"></span>${esc(r[h[1]])}</td>`:cell(tab,r,h)).join('')+'</tr>').join('');
+  $('more').hidden=arr.length<=shown;
+  const kwi=KWI[tab],tot=kwi!=null?arr.reduce((s,r)=>s+(r[kwi]||0),0)/1000:0;
+  let extra='';
+  if(tab==='E'){const pl=arr.filter(p=>p[9]||p[10]);extra=` ／ 鉄管データあり ${pl.length} 地点（地上 ${fmt(pl.reduce((s,p)=>s+(p[9]||0),0)/1000)} km・地中 ${fmt(pl.reduce((s,p)=>s+(p[10]||0),0)/1000)} km）`}
+  if(tab==='D')extra=` ／ うち発電目的なし ${arr.filter(r=>!r[13]).length}`;
+  if(tab==='V')extra=` ／ 未開発 合計 ${fmt(arr.reduce((s,r)=>s+r[4],0))} GWh（2024年3月末）`;
+  $('count').textContent=`${fmt(arr.length)} 件`+(kwi!=null?` ／ 合計 ${fmt(tot)} MW`:'')+extra;
+}
+const draw=()=>{drawMap();drawTable()};
+const PK=[[3000,'#1f6b45'],[1500,'#3f8f5a'],[800,'#74b27a'],[400,'#a8cf98'],[0,'#e3efd2']];
+const potCol=v=>{for(const [t,c] of PK)if(v>=t)return c};
+$('vkey').innerHTML=PK.slice().reverse().map(([t,c],i,a)=>`<span style="background:${c};color:${i<2?'#14212e':'#fff'}">${i<a.length-1?t+'〜':t+'以上'}</span>`).join('')+'<span style="background:#5a6673">GWh/年</span>';
+function stats(){
+  $('stats').innerHTML=[[fmt(DS.E.length),'既設の発電所'],[fmt(DS.F.length),'FIT認定の水力'],[fmt(DS.D.length),'ダム'],[fmt(DS.V.reduce((s,r)=>s+r[4],0)),'未開発の水力 GWh/年']].map(([b,s])=>`<div><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+const get=f=>fetch(f).then(r=>{if(!r.ok)throw f+' '+r.status;return r.json()});
+get('data/pref.json').then(pref=>{prefG=pref;landL=L.geoJSON(pref,{interactive:false,pane:'tilePane',style:()=>({color:LAND().e,weight:.8,fillColor:LAND().f,fillOpacity:1})}).addTo(map)}).catch(()=>{});
+const relLand=()=>landL&&landL.setStyle({color:LAND().e,fillColor:LAND().f});
+new MutationObserver(relLand).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',relLand);
+Promise.all(['data/plants.json','data/fit.json','data/dams.json','data/potential.json'].map(get)).then(([e,f,d,v])=>{
+  DS.E=e.sort((a,b)=>(b[6]||0)-(a[6]||0));DS.F=f.sort((a,b)=>(b[2]||0)-(a[2]||0));DS.D=d;DS.V=v;
+  for(const t of ['E','F','D'])MK[t]=DS[t].map(r=>[mk(t,r).bindPopup(pop[t](r),{maxWidth:320}).bindTooltip(t==='D'?r[0]+'ダム':r[1],{direction:'top'}),r]);
+  const pfs=[...new Set(DS.E.map(r=>r[24]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+  $('pf').insertAdjacentHTML('beforeend',pfs.map(p=>`<option>${esc(p)}</option>`).join(''));
+  stats();draw();
+  map.on('zoomend',()=>{for(const t of ['E','F','D'])for(const [m,r] of MK[t])m.setRadius(t==='D'?Math.max(2,Math.min(9,(r[5]||10)/14))*zf():rad(r[KWI[t]],t==='F'?1.1:1))});
+}).catch(e=>{$('stats').textContent='データを読み込めませんでした（'+e+'）'});
+function potLayer(){
+  if(potL||!prefG||!DS.V.length)return potL;
+  const by=Object.fromEntries(DS.V.map(r=>[pfOf('V',r),r]));
+  potL=L.geoJSON(prefG,{pane:'area',style:f=>{const r=by[f.properties.n];return {color:'#ffffff',weight:.6,fillColor:r?potCol(r[4]):'#ccc',fillOpacity:.75}},onEachFeature:(f,l)=>{const r=by[f.properties.n];if(r)l.bindTooltip(`${f.properties.n}　未開発 ${fmt(r[4])} GWh／年（包蔵水力の ${fmt(r[4]/r[1]*100,0)}%）`,{sticky:true})}});
+  return potL;
+}
+function toggleArea(id){
+  if(id==='lyV'){$('vkey').classList.toggle('on',$('lyV').checked);const l=potLayer();if(!l)return;$('lyV').checked?l.addTo(map):map.removeLayer(l)}
+  if(id==='lyK'){if($('lyK').checked){if(parkL)return parkL.addTo(map);get('data/parks.json').then(g=>{const c={all:'#b9dca8',sp:'#7fbf6a',spp:'#3f8f3a'};parkL=L.geoJSON(g,{pane:'area',interactive:false,style:f=>({stroke:false,fillColor:c[f.properties.z],fillOpacity:.55})});if($('lyK').checked)parkL.addTo(map)})}else parkL&&map.removeLayer(parkL)}
+  if(id==='lyS'){if($('lyS').checked){if(gridL)return gridL.addTo(map);$('count').textContent='送電線を読み込み中…';get('data/grid.json').then(g=>{gridL=L.layerGroup([...g.l.map(([kv,c])=>L.polyline(c,{pane:'area',color:kv>=275?'#c96a00':'#e0a100',weight:kv>=275?2:1.1,opacity:.9,interactive:false})),...g.s.map(s=>L.circleMarker([s[0],s[1]],{pane:'area',radius:1.8,color:'#7a5200',weight:1,fillColor:'#ffd54a',fillOpacity:1}).bindTooltip((s[2]||'変電所')+(s[3]?' '+s[3]+'kV':'')))]);if($('lyS').checked)gridL.addTo(map);drawTable()})}else gridL&&map.removeLayer(gridL)}
+}
+['lyK','lyS','lyV'].forEach(id=>$(id).addEventListener('change',()=>toggleArea(id)));
+['lyG','lyP','lyF','lyD'].forEach(id=>$(id).addEventListener('change',drawMap));
+['q','pf','size','cond'].forEach(id=>$(id).addEventListener('input',()=>{shown=300;draw()}));
+$('reset').addEventListener('click',()=>{for(const id of ['q','pf','size','cond'])$(id).value='';shown=300;draw();map.fitBounds(JP)});
+$('more').addEventListener('click',()=>{shown+=500;drawTable()});
+document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.t;shown=300;document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
+  const id={E:null,F:'lyF',D:'lyD',V:'lyV'}[tab];if(id&&!$(id).checked){$(id).checked=true;id==='lyV'?toggleArea('lyV'):drawMap()}drawTable()}));
+$('th').addEventListener('click',e=>{const k=e.target.closest('th')?.dataset.k;if(k==null)return;const s=sort[tab];sort[tab]=[+k,+k===s[0]?-s[1]:-1];drawTable()});
+$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;const r=DS[tab][+tr.dataset.i];
+  if(tab==='V'){const f=prefG&&prefG.features.find(f=>f.properties.n===pfOf('V',r));if(f)map.fitBounds(L.geoJSON(f).getBounds());$('map').scrollIntoView({behavior:'smooth',block:'center'});return}
+  const m=MK[tab].find(x=>x[1]===r)[0],[a,b]=POS[tab];
+  if(tab==='E'){const id=r[0]==='p'?'lyP':'lyG';if(!$(id).checked){$(id).checked=true;drawMap()}}
+  map.setView([r[a],r[b]],12);setTimeout(()=>m.openPopup(),250);$('map').scrollIntoView({behavior:'smooth',block:'center'})});
+if(matchMedia('(max-width:600px)').matches)$('pnl').open=false;
+}
+</script>
+</body>
+</html>
