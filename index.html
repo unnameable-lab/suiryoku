@@ -149,7 +149,9 @@ L.control.attribution({prefix:false}).addTo(map);
 // 拡大したときだけ、国土地理院の淡色地図（地理院タイル）を下に敷き、粗い都道府県の輪郭は消す
 const GSI=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{minZoom:5,maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル（淡色地図）</a>'});
 const TILE_Z=7.5;
-function tileSwap(){const on=map.getZoom()>=TILE_Z,lay=landL;if(on&&!map.hasLayer(GSI))GSI.addTo(map);if(!on&&map.hasLayer(GSI))map.removeLayer(GSI);lay&&lay.setStyle({opacity:on?0:1,fillOpacity:on?0:1});}
+const FO=v=>map.getZoom()>=TILE_Z?Math.min(v,.45):v; // 地理院地図が出ているときは印を半透明にして下の地図を見せる
+function tileSwap(){const on=map.getZoom()>=TILE_Z,lay=landL;if(on&&!map.hasLayer(GSI))GSI.addTo(map);if(!on&&map.hasLayer(GSI))map.removeLayer(GSI);lay&&lay.setStyle({opacity:on?0:1,fillOpacity:on?0:1});fade(on);}
+function fade(on){try{for(const t of ['E','F','D','M'])for(const [m] of (MK[t]||[])){if(m._fo0==null)m._fo0=m.options.fillOpacity;m.setStyle({fillOpacity:on?Math.min(m._fo0,.45):m._fo0})}}catch(e){}}
 map.on('zoomend',tileSwap);
 
 map.createPane('area');map.getPane('area').style.zIndex=350;
