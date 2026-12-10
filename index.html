@@ -46,7 +46,7 @@ h1{font-size:clamp(26px,3.6vw,42px);line-height:1.1;margin:0;text-wrap:balance}
 #map{height:min(78vh,780px);min-height:440px;background:var(--sea);border-block:1px solid var(--line)}
 .leaflet-container{font:14px/1.5 "Noto Sans JP",sans-serif;background:var(--sea)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
-.leaflet-popup-content{margin:12px 14px;max-width:300px}
+.leaflet-popup-content{margin:12px 14px;max-width:400px;max-height:60vh;overflow:auto}
 .pp h3{margin:0 0 2px;font:700 17px "Zen Kaku Gothic New",sans-serif}.pp .tag{font-size:12px;color:var(--sub);margin-bottom:4px}
 .pp dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0;font-size:13px}.pp dt{color:var(--sub);white-space:nowrap}.pp dd{margin:0}
 .panel{position:absolute;z-index:500;right:10px;top:10px;background:var(--card);border-radius:10px;box-shadow:0 2px 10px #0005;font-size:13px;max-height:calc(100% - 20px);overflow:auto;width:220px}
@@ -104,7 +104,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--hl)}
 </style>
 <section class="band">
   <div class="ctl">
-    <label>名称・事業者・河川・住所<input id="q" type="search" placeholder="例：三菱マテリアル、黒部、秋田県"></label>
+    <label>名称・事業者・河川・住所<input id="q" type="search" placeholder="例：東京電力、黒部、秋田県"></label>
     <label>都道府県<select id="pf"><option value="">全国</option></select></label>
     <label>出力<select id="size"><option value="">すべて</option><option value="0">1,000 kW 未満</option><option value="1">1,000〜10,000 kW</option><option value="2">10,000〜100,000 kW</option><option value="3">100,000 kW 以上</option><option value="9">出力不明</option></select></label>
     <label>条件<select id="cond"><option value="">なし</option><option value="pen">鉄管延長あり（既設）</option><option value="nopark">自然公園の外（既設）</option><option value="grid5">変電所5km以内</option><option value="nopow">発電なしのダム</option><option value="sc">売電で採算が合う区間（候補区間）</option></select></label>
@@ -122,7 +122,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--hl)}
   <div class="scroll"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <button class="more" id="more" type="button" hidden>さらに表示</button>
   <div class="note">
-    <p><b>既設：</b>国土数値情報「発電施設データ」2013年度の744地点に、OpenStreetMap（2026年12月7日の抽出）にだけある発電所を足しています。OSM由来は名称・出力が空のものがあります。三菱マテリアルの5地点は秋田県「水力発電導入状況」（2025年11月）と同社の発表で補いました（小又川新発電所は位置を仮置き）。「記載年月」は原典の値で、運開と改修の年月が混在します。</p>
+    <p><b>既設：</b>国土数値情報「発電施設データ」2013年度の744地点に、OpenStreetMap（2026年12月7日の抽出）にだけある発電所を足しています。OSM由来は名称・出力が空のものがあります。秋田県の一部の地点は、秋田県「水力発電導入状況」（2025年11月）と事業者の発表で補いました（小又川新発電所は位置を仮置き）。「記載年月」は原典の値で、運開と改修の年月が混在します。</p>
     <p><b>水圧鉄管：</b>OSMで usage=penstock または waterway=pressurised として描かれた線の延長。描かれていない発電所は空欄で、鉄管がないという意味ではありません。</p>
     <p><b>FIT認定：</b>資源エネルギー庁「事業計画認定情報」2026年10月31日時点の水力1,513件。位置は設備所在地を国土地理院の住所検索で求めたもので、番地〜字の精度です。個人の事業者名は「個人」と表示しています。</p>
     <p><b>未利用落差の地点：</b>資源エネルギー庁委託「中小水力開発促進指導事業基礎調査（未利用落差発電包蔵水力調査）報告書」（新エネルギー財団、2009年3月）の付録「地点一覧」のうち未開発の1,388地点から、読み取れた1,317地点。既設のダム・砂防えん堤・農業用水路・上下水道・工業用水道で使われていない落差です。位置は、名称が国土数値情報のダムと一致した569地点はダムの位置、それ以外は市町村の代表点（概略）です。調査から年数がたっているので、近くにFIT認定や既設の発電所がある地点は「近くの発電所」に書き出しました（ダムの位置が分かる地点のみ）。</p>
@@ -181,7 +181,8 @@ const pop={
  F:f=>`<div class="pp"><h3>${esc(f[1])}</h3><div class="tag">FIT認定の水力・${esc(f[8])}</div>${dl([['出力',fmt(f[2],1)+' kW'],['所在地',f[3]],['認定日',f[4]],['運転開始報告',f[5]],['運転開始予定',f[7]],['調達期間終了',f[6]],['設備ID',f[0]],['土砂災害',f[18]],['系統',gridTxt(f[12],f[13],f[14],f[15],f[16],f[17])]])}</div>`,
  M:m=>`<div class="pp"><h3>${esc(m[1])}</h3><div class="tag">未利用落差（${esc(m[0])}）・2009年調査・${m[14]==='ダム位置'?'ダムの位置':'位置は市町村の代表点'}</div>${dl([['最大出力',fmt(m[7])+' kW'],['年間発電量',m[8]!=null?fmt(m[8])+' MWh':''],['使用水量',m[5]!=null?m[5]+' m³/s':''],['有効落差',m[6]!=null?m[6]+' m':''],['堤高',m[4]!=null?m[4]+' m':''],['水系・河川／水路',[m[2],m[3]].filter(Boolean).join(' ／ ')],['管理者',m[9]],['所在地',m[10]],['摘要',m[11]],['近くの発電所',m[19]],['系統','変電所 '+fmt(m[15],1)+' km（'+m[16]+(m[17]?' '+m[17]+'kV':'')+'）／66kV以上 '+fmt(m[18],1)+' km']])}</div>`,
  R:v=>`<div class="pp"><h3>候補区間 ${esc(v[0])}</h3><div class="tag">環境省REPOS 仮想発電所リンク（机上の推計）</div>${dl([['設備容量',fmt(v[1],1)+' kW'],['建設単価',v[2]!=null?fmt(v[2])+' 千円/kW':''],['採算が合う売電単価',v[7]?v[7]+' 円/kWh から':'4つのシナリオでは合わない'],['年間発電量',v[8]!=null?fmt(v[8])+' MWh':''],['自然公園',PZN[v[6]]],['代表観測所',v[3]?v[3]+(v[4]?'（'+v[4]+'）':''):''],['最寄りの既設発電所',v[10]+'（'+fmt(v[9],1)+' km）'],['系統','変電所 '+fmt(v[13],1)+' km（'+v[14]+(v[15]?' '+v[15]+'kV':'')+'）／66kV以上 '+fmt(v[16],1)+' km'],['都道府県',v[5]]])}</div>`,
- D:d=>`<div class="pp"><h3>${esc(d[0])}ダム</h3><div class="tag">${d[13]?'発電あり':'発電目的なし'}</div>${dl([['水系・河川',d[1]+' ／ '+d[2]],['形式',d[3]],['目的',d[4]],['堤高',d[5]!=null?d[5]+' m':''],['堤頂長',d[6]!=null?d[6]+' m':''],['総貯水量',d[7]!=null?fmt(d[7])+' 千m³':''],['事業者',d[8]],['竣工',d[9]],['所在地',d[10]],['最寄りの既設発電所',d[14]!=null?d[15]+'（'+fmt(d[14]/1000,1)+' km）':''],['系統',gridTxt(d[16],d[17],d[18],d[19],d[20],d[21])]])}</div>`};
+ D:d=>{const sz=[d[5]!=null?'堤高 '+d[5]+' m':'',d[6]!=null?'堤頂長 '+d[6]+' m':'',d[7]!=null?'貯水 '+fmt(d[7])+' 千m³':''].filter(Boolean).join('・');
+  return `<div class="pp"><h3>${esc(d[0])}ダム</h3><div class="tag">${[d[13]?'発電あり':'発電目的なし',d[3],d[4]].filter(Boolean).map(esc).join('・')}</div>${dl([['河川',[d[1],d[2]].filter(Boolean).join('／')],['規模',sz],['事業者',[d[8],d[9]?'（'+d[9]+'）':''].join('')],['所在地',d[10]],['最寄り発電所',d[14]!=null?d[15]+'（'+fmt(d[14]/1000,1)+' km）':''],['系統',gridTxt(d[16],d[17],d[18],d[19],d[20],d[21])]])}</div>`}};
 const KWI={E:6,F:2,D:null,V:null,R:1,M:7};
 function pass(t,r){
   const q=$('q').value.trim(),pf=$('pf').value,s=$('size').value,c=$('cond').value;
@@ -259,7 +260,7 @@ Promise.all(['data/plants.json','data/fit.json','data/dams.json','data/potential
   DS.M=mm.sort((a,b)=>(b[7]||0)-(a[7]||0));
   DS.R=rr;rById=Object.fromEntries(rr.map(r=>[r[0],r]));
   DS.E=e.sort((a,b)=>(b[6]||0)-(a[6]||0));DS.F=f.sort((a,b)=>(b[2]||0)-(a[2]||0));DS.D=d;DS.V=v;
-  for(const t of ['E','F','D','M'])MK[t]=DS[t].map(r=>[mk(t,r).bindPopup(pop[t](r),{maxWidth:320}).bindTooltip(t==='D'?r[0]+'ダム':r[1],{direction:'top'}),r]);
+  for(const t of ['E','F','D','M'])MK[t]=DS[t].map(r=>[mk(t,r).bindPopup(pop[t](r),{maxWidth:420,minWidth:t==='D'?320:200}).bindTooltip(t==='D'?r[0]+'ダム':r[1],{direction:'top'}),r]);
   const pfs=[...new Set(DS.E.map(r=>r[24]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
   $('pf').insertAdjacentHTML('beforeend',pfs.map(p=>`<option>${esc(p)}</option>`).join(''));
   stats();draw();
