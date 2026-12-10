@@ -131,7 +131,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--hl)}
     <p><b>第5次の未開発地点：</b>資源エネルギー庁「第5次発電水力調査データ」（2025年3月時点で未開発の、最大出力30,000kW未満の2,594地点）。所在地は市町村までしか書かれていないため、2000年の市町村（国土数値情報 行政区域）の代表点に置き、同じ市町村の地点は少しずつずらしています（位置は粗い）。所在地が読み取れない26地点は地図に載せていません。経済性区分のIRRは、同データの条件（2025年の建設費補正、FIT/FIP単価など）で A：7%以上、B：3〜7%、C：0〜3%、D：0%未満。机上の可能性調査で、水利権や地元の事情を含みません。</p>
     <p><b>中小水力の候補区間：</b>環境省「再生可能エネルギー情報提供システム（REPOS）」の中小水力分析データ（2025年版）にある「仮想発電所リンク」28,199区間。河川を合流点ごとに区切り、上流端で取水して下流端で発電すると仮定した区間ごとに、設備容量と建設単価を推計したものです。「採算が合う売電単価」は同データのシナリオ（20・24・29・34円/kWh×20年で税引前PIRR7〜8%以上）のうち成り立つ最も低い単価。建設単価はREPOSの属性値をそのまま千円/kWとして表示しています。実在の計画地点ではなく、机上の推計です。自然公園は区間の線と区域が重なるかで判定しました。</p>
     <p><b>都道府県の未開発水力：</b>資源エネルギー庁「都道府県別包蔵水力」2024年3月31日現在（年間電力量、GWh）。地点ごとの位置は公表されていないため、都道府県の塗り分けにしています。</p>
-    <p><b>自然公園：</b>国土数値情報「自然公園地域」2015年度（区域・特別地域・特別保護地区）と2010年度（国立・国定・県立の別）。第1〜3種の区分はこのデータにありません。図形は表示用に簡略化し、判定は元の図形で行っています。</p>
+    <p><b>自然公園：</b>国土数値情報「自然公園地域」2015年度（区域・特別地域・特別保護地区）と2010年度（国立・国定・県立の別）。第1〜3種の区分はこのデータにありません。図形は表示用に簡略化しています（全国表示では約300m、拡大すると約20mの細かさの図形に切り替わります）。判定は元の図形で行っています。</p>
     <p><b>系統：</b>OpenStreetMapの送電線・変電所。距離は直線で、配電線（6.6kV）はほぼ描かれていません。<b>ダム：</b>国土数値情報「ダムデータ」2014年度。<b>土砂災害警戒区域：</b>国土数値情報2025年度、青森・岩手・秋田の地点だけ判定。</p>
     <p><b>利用条件：</b>国土数値情報の「発電施設データ」と「ダムデータ」は非商用に限り利用できます。OpenStreetMap由来のデータは ODbL（© OpenStreetMap contributors）。都道府県の輪郭は「地球地図日本」（国土地理院）を加工して作成。環境省REPOSのデータは「公共データ利用規約（第1.0版）」に従い、出典を示して加工して利用しています。未利用落差の地点一覧は国の委託調査報告書から数値を読み取って加工したものです。出典の詳細とコードは <a href="https://github.com/unnameable-lab/suiryoku">GitHub</a> にあります。</p>
     <p>Unnameable Lab</p>
@@ -258,6 +258,20 @@ $('vkey').innerHTML=PK.slice().reverse().map(([t,c],i,a)=>`<span style="backgrou
 function stats(){
   $('stats').innerHTML=[[fmt(DS.E.length),'既設の発電所'],[fmt(DS.F.length),'FIT認定の水力'],[fmt(DS.D.length),'ダム'],[fmt(DS.M.length),'未利用落差の地点'],[fmt(DS.N.length),'第5次の未開発地点'],[fmt(DS.R.length),'中小水力の候補区間'],[fmt(DS.V.reduce((s,r)=>s+r[4],0)),'未開発の水力 GWh/年']].map(([b,s])=>`<div><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 }
+
+const PARKC={all:'#b9dca8',sp:'#7fbf6a',spp:'#3f8f3a'},parkStyle=f=>({stroke:false,fillColor:PARKC[f.properties.z],fillOpacity:.5});
+let parkD=null,parkIdx=null;const parkGot=new Set();
+function parkSync(){
+  if(!$('lyK').checked)return;
+  const z=map.getZoom(),fine=z>=9;
+  if(parkL){fine?map.removeLayer(parkL):map.hasLayer(parkL)||parkL.addTo(map)}
+  if(!fine){parkD&&map.removeLayer(parkD);return}
+  if(!parkD)parkD=L.geoJSON(null,{pane:'area',interactive:false,style:parkStyle});
+  map.hasLayer(parkD)||parkD.addTo(map);
+  const go=()=>{const b=map.getBounds().pad(.2);for(const [k,bb] of Object.entries(parkIdx)){if(parkGot.has(k))continue;if(bb[0]>b.getEast()||bb[2]<b.getWest()||bb[1]>b.getNorth()||bb[3]<b.getSouth())continue;parkGot.add(k);get('data/parks/'+k+'.json').then(g=>parkD.addData(g)).catch(()=>parkGot.delete(k))}};
+  parkIdx?go():get('data/parks/index.json').then(x=>{parkIdx=x;go()});
+}
+map.on('moveend',parkSync);
 const get=f=>fetch(f).then(r=>{if(!r.ok)throw f+' '+r.status;return r.json()});
 get('data/pref.json').then(pref=>{prefG=pref;landL=L.geoJSON(pref,{interactive:false,pane:'tilePane',style:()=>({color:LAND().e,weight:.8,fillColor:LAND().f,fillOpacity:1})}).addTo(map);tileSwap()}).catch(()=>{});
 const relLand=()=>landL&&landL.setStyle({color:LAND().e,fillColor:LAND().f});
@@ -288,7 +302,7 @@ function drawR(){if(!rL||!$('lyR').checked)return;const ok=new Set(DS.R.filter(r
 function toggleArea(id){
   if(id==='lyR'){$('rkey').classList.toggle('on',$('lyR').checked);if($('lyR').checked)rLayer().then(l=>{if($('lyR').checked){l.addTo(map);drawR()}});else rL&&map.removeLayer(rL)}
   if(id==='lyV'){$('vkey').classList.toggle('on',$('lyV').checked);const l=potLayer();if(!l)return;$('lyV').checked?l.addTo(map):map.removeLayer(l)}
-  if(id==='lyK'){if($('lyK').checked){if(parkL)return parkL.addTo(map);get('data/parks.json').then(g=>{const c={all:'#b9dca8',sp:'#7fbf6a',spp:'#3f8f3a'};parkL=L.geoJSON(g,{pane:'area',interactive:false,style:f=>({stroke:false,fillColor:c[f.properties.z],fillOpacity:.55})});if($('lyK').checked)parkL.addTo(map)})}else parkL&&map.removeLayer(parkL)}
+  if(id==='lyK'){if($('lyK').checked){parkSync();if(parkL)return;get('data/parks.json').then(g=>{parkL=L.geoJSON(g,{pane:'area',interactive:false,style:parkStyle});parkSync()})}else{parkL&&map.removeLayer(parkL);parkD&&map.removeLayer(parkD)}}
   if(id==='lyS'){if($('lyS').checked){if(gridL)return gridL.addTo(map);$('count').textContent='送電線を読み込み中…';get('data/grid.json').then(g=>{gridL=L.layerGroup([...g.l.map(([kv,c])=>L.polyline(c,{pane:'area',color:kv>=275?'#c96a00':'#e0a100',weight:kv>=275?2:1.1,opacity:.9,interactive:false})),...g.s.map(s=>L.circleMarker([s[0],s[1]],{pane:'area',radius:1.8,color:'#7a5200',weight:1,fillColor:'#ffd54a',fillOpacity:1}).bindTooltip((s[2]||'変電所')+(s[3]?' '+s[3]+'kV':'')))]);if($('lyS').checked)gridL.addTo(map);drawTable()})}else gridL&&map.removeLayer(gridL)}
 }
 ['lyK','lyS','lyV','lyR'].forEach(id=>$(id).addEventListener('change',()=>toggleArea(id)));
